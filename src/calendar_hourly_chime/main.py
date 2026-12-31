@@ -121,8 +121,9 @@ def dnd_sync(at: datetime, events: list[ical.Event], cfg: Config) -> None:
         return
     busy = rules.busy_at(at, events)
     action, st, reason = dnd.decide(at, busy, current, dnd.load(), cfg.dnd.first_run_off)
-    if action is not None and not dnd.set_on(action) and action:
-        st.managed = False  # オンにできなかった
+    if action is not None and not dnd.set_on(action):
+        # オンにできなかった → 自分がオンにしたのではない。オフにできなかった → 次の実行でまたオフにする
+        st.managed = not action
     dnd.save(st)
     log.info("応答不可: %s → %s (%s)", "オン" if current else "オフ", "そのまま" if action is None else ("オン" if action else "オフ"), reason)
 

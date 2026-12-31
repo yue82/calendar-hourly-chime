@@ -43,14 +43,23 @@ $A = [Windows.Automation.AutomationElement]; $Scope = [Windows.Automation.TreeSc
 function Cond($p, $v) { New-Object Windows.Automation.PropertyCondition($p, $v) }
 $tray = $A::RootElement.FindFirst($Scope::Children, (Cond $A::ClassNameProperty "Shell_TrayWnd"))
 # 時計のボタン (応答不可のオン/オフに関係なく常にあり、押すと通知センターが開く)
+# 2026-12 末ごろから OmniButton が Left (時計) と Right (音量) に分かれた。取り違えないよう表示名も見る
 $btn = $tray.FindFirst($Scope::Descendants, (Cond $A::ClassNameProperty "SystemTray.OmniButton"))
+foreach ($c in "SystemTray.OmniButtonLeft", "SystemTray.OmniButtonRight") {
+  if ($btn) { break }
+  $b = $tray.FindFirst($Scope::Descendants, (Cond $A::ClassNameProperty $c))
+  if ($b -and $b.Current.Name -match "^(時計|Clock)") { $btn = $b }
+}
 if (-not $btn) { "error tray button not found"; exit }
-$btn.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
 $f = $null
-for ($i = 0; $i -lt 30 -and -not $f; $i++) {
-  Start-Sleep -Milliseconds 100
-  $e = $A::FocusedElement
-  if ($e -and $e.Current.AutomationId -eq "DoNotDisturbButton") { $f = $e }
+# 通知センターが既に開いていると 1 回目で閉じてしまうので、フォーカスが来なければもう一度押す
+for ($try = 0; $try -lt 2 -and -not $f; $try++) {
+  $btn.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+  for ($i = 0; $i -lt 30 -and -not $f; $i++) {
+    Start-Sleep -Milliseconds 100
+    $e = $A::FocusedElement
+    if ($e -and $e.Current.AutomationId -eq "DoNotDisturbButton") { $f = $e }
+  }
 }
 if (-not $f) { "error do-not-disturb button not focused"; exit }
 $tp = $f.GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern)

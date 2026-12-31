@@ -617,3 +617,19 @@ def test_just_ended_volume():
     assert plan_hour(at(15), [mtg], CFG).volume == 0.2  # 正時が予定中なら busy_volume
     free = Event("roo", "断水", at(15), at(16), False, "", transparent=True)
     assert plan_hour(at(16), [free], CFG).volume == 1.0  # 「予定なし」は対象外
+
+
+def test_dnd_sync_retries_failed_off(monkeypatch):
+    from calendar_hourly_chime import dnd, main
+
+    saved = [dnd.DndState(managed=True, last_day=at(16).date().isoformat())]
+    calls, results = [], [False, True]
+    monkeypatch.setattr(dnd, "is_on", lambda: True)
+    monkeypatch.setattr(dnd, "load", lambda: saved[-1])
+    monkeypatch.setattr(dnd, "save", saved.append)
+    monkeypatch.setattr(dnd, "set_on", lambda on: (calls.append(on), results.pop(0))[1])
+    main.dnd_sync(at(16), [], CFG)
+    assert saved[-1].managed  # オフにできなかった → 次も試す
+    main.dnd_sync(at(16, 5), [], CFG)
+    assert calls == [False, False]
+    assert not saved[-1].managed
