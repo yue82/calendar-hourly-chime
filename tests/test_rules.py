@@ -579,6 +579,26 @@ def test_busy_only_whole_day_block_is_all_day():
     assert not [c for c in cues if c.label.startswith("予定")]
 
 
+def test_busy_only_clipped_multi_day_block_is_all_day():
+    from calendar_hourly_chime.ical import as_all_day_if_whole_days
+
+    def block(start: str, end: str) -> Event:
+        ics = (
+            "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:x\r\nBEGIN:VEVENT\r\nUID:1\r\nDTSTAMP:20260929T055905Z\r\n"
+            f"DTSTART:{start}\r\nDTEND:{end}\r\nSUMMARY:予定あり\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+        )
+        [e] = parse_events("tai", ics.encode(), at(0), at(0) + timedelta(days=20), TZ)
+        return as_all_day_if_whole_days(e)
+
+    # 取得時刻 (9/29 14:59:05) の 1 日前で頭が切れた、10/1 0:00 までの終日予定
+    e = block("20260928T055905Z", "20260930T150000Z")
+    assert e.all_day
+    assert plan_hour(at(15, day=29), [e], CFG).volume == 1.0
+    assert block("20260930T150000Z", "20261013T055905Z").all_day  # 14 日後で後ろが切れた
+    assert not block("20260928T060000Z", "20260930T150000Z").all_day  # 端ではない 15:00 開始
+    assert not block("20260928T055905Z", "20260929T070000Z").all_day  # 16:00 に終わる
+
+
 def test_master_volume():
     assert parse_config({}).volume == 1.0
     assert parse_config({"volume": 0.5}).volume == 0.5

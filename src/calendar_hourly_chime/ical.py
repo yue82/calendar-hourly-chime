@@ -28,6 +28,7 @@ class Event:
     all_day: bool
     description: str = ""
     transparent: bool = False  # Google カレンダーの「予定なし」(TRANSP:TRANSPARENT)
+    stamp: datetime | None = None  # DTSTAMP (busy_only では時間枠を取得した時刻)
 
     def is_ongoing(self, t: datetime) -> bool:
         return self.start <= t < self.end
@@ -94,6 +95,7 @@ def parse_events(
                 all_day=all_day,
                 description=str(comp.get("DESCRIPTION", "")).strip(),
                 transparent=str(comp.get("TRANSP", "")).upper() == "TRANSPARENT",
+                stamp=_to_datetime(comp.decoded("DTSTAMP"), tz) if "DTSTAMP" in comp else None,
             )
         )
     return events
@@ -101,8 +103,16 @@ def parse_events(
 
 def as_all_day_if_whole_days(e: Event) -> Event:
     """0:00 に始まり 0:00 に終わる枠を終日予定にする。
-    空き時間情報 (busy_only) では終日予定も時間指定の枠として返ってくるため。"""
-    if not e.all_day and e.end > e.start and e.start.time() == e.end.time() == datetime.min.time():
+    空き時間情報 (busy_only) では終日予定も時間指定の枠として返ってくるため。
+    複数日の終日予定は取得範囲 (取得時刻のちょうど N 日前〜M 日後、gas/busy_ics.gs) の端で切られるので、
+    その端も 0:00 とみなす。"""
+
+    def is_edge(t: datetime) -> bool:
+        if t.time() == datetime.min.time():
+            return True
+        return e.stamp is not None and t != e.stamp and (t - e.stamp) % timedelta(days=1) == timedelta(0)
+
+    if not e.all_day and e.end > e.start and is_edge(e.start) and is_edge(e.end):
         return replace(e, all_day=True)
     return e
 
